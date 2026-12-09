@@ -1,0 +1,19 @@
+# Terraform working files
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfplan
+tfplan
+
+# Variable files that may hold secrets
+*.auto.tfvars
+secrets.tfvars
+# (terraform.tfvars.example files are fine to commit)
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,71 @@
+# Copy this file to  .github/workflows/terraform-pr.yml  in your repository.
+# Runs on every pull request: format check, validate, tests, and a plan shown to reviewers.
+name: terraform-pr
+
+on:
+  pull_request:
+    paths:
+      - "infra/**"
+
+# Least privilege for the built-in GitHub token.
+permissions:
+  contents: read
+  id-token: write        # needed to ask GitHub for an OIDC token (no stored key)
+  pull-requests: write   # needed to post the plan as a comment
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~> 1.9"
+          terraform_wrapper: false
+
+      - name: Format check
+        run: terraform fmt -check -recursive
+
+      - name: Init (no cloud login needed for validate)
+        run: terraform init -backend=false
+
+      - name: Validate
+        run: terraform validate
+
+      - name: Run tests
+        run: terraform test
+
+      # Log in to Google with a short-lived token. No JSON key anywhere.
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Init with the real backend
+        run: terraform init -reconfigure
+
+      - name: Plan
+        id: plan
+        run: terraform plan -no-color -input=false -out=tfplan | tee plan.txt
+
+      - name: Comment the plan on the pull request
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const plan = fs.readFileSync('infra/plan.txt', 'utf8').slice(-60000);
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: '### Terraform plan\n```\n' + plan + '\n```'
+            });
