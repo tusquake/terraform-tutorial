@@ -1,0 +1,15 @@
+# Copy this file to backend.tf. It holds no secrets, so you may commit it.
+# Backend blocks cannot use variables, so keep the block small and pass the
+# environment-specific values at init time:
+#
+#   terraform init \
+#     -backend-config="bucket=YOUR-STATE-BUCKET" \
+#     -backend-config="prefix=platform/prod"
+terraform {
+  backend "gcs" {
+    # bucket and prefix are supplied with -backend-config (partial configuration).
+
+    # Optional: let Terraform act as a service account instead of your own login.
+    # impersonate_service_account = "terraform-state@YOUR-PROJECT.iam.gserviceaccount.com"
+  }
+}

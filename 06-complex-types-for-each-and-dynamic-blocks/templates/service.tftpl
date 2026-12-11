@@ -1,0 +1,17 @@
+# Generated. Do not edit.
+service: ${service}
+environment: ${env}
+team: ${team}
+retries: ${retries}
+%{ if length(ports) == 0 ~}
+ports: none
+%{ else ~}
+ports:
+%{ for p in ports ~}
+  - ${p}
+%{ endfor ~}
+%{ endif ~}
+env_vars:
+%{ for k, v in env_vars ~}
+  ${k}: ${v}
+%{ endfor ~}

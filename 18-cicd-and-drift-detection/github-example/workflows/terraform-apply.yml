@@ -1,0 +1,84 @@
+# Copy to .github/workflows/terraform-apply.yml in your repository.
+# After a merge to main: plan, wait for a human to approve, then apply EXACTLY that plan.
+name: terraform-apply
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "infra/**"
+
+permissions:
+  contents: read
+  id-token: write
+
+# Two applies against one state must never overlap. Queue them, never cancel a running apply.
+concurrency:
+  group: tf-apply-main
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_PLANNER_SA }}
+
+      - run: terraform init
+      - run: terraform plan -no-color -lock-timeout=300s -out=tfplan
+
+      # The plan file can contain secret values. Keep it short-lived and private.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tfplan
+          path: infra/tfplan
+          retention-days: 1
+
+  apply:
+    needs: plan
+    runs-on: ubuntu-latest
+    # Required reviewers are configured on this Environment in GitHub settings.
+    # Only jobs in this Environment can become the applier service account.
+    environment: production
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_APPLIER_SA }}
+
+      - run: terraform init
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: tfplan
+          path: infra
+
+      # If state changed since the plan was made, Terraform refuses: "Saved plan is stale".
+      - run: terraform apply -no-color -lock-timeout=300s tfplan

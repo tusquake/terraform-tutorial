@@ -1,0 +1,72 @@
+# Copy to .github/workflows/terraform.yml in your repository.
+# Plan on pull request, apply on merge. Uses Workload Identity Federation (module 18).
+name: capstone-terraform
+
+on:
+  pull_request:
+    paths: ["23-capstone-enterprise-platform-on-gcp/platform/**"]
+  push:
+    branches: [main]
+    paths: ["23-capstone-enterprise-platform-on-gcp/platform/**"]
+
+permissions:
+  contents: read
+  id-token: write # needed to request the short-lived token
+  pull-requests: write
+
+concurrency:
+  group: terraform-capstone # one run at a time; the state lock is the second line of defence
+  cancel-in-progress: false
+
+env:
+  WORKDIR: 23-capstone-enterprise-platform-on-gcp/platform
+
+jobs:
+  plan:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.TF_SA }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - name: Init, validate, plan
+        working-directory: ${{ env.WORKDIR }}
+        run: |
+          terraform init -backend-config="bucket=${{ vars.STATE_BUCKET }}" -backend-config="prefix=capstone/platform"
+          terraform fmt -check
+          terraform validate
+          terraform plan -input=false -out=tfplan -var="project_id=${{ vars.PROJECT_ID }}" -var="web_cidr=${{ vars.WEB_CIDR }}"
+          terraform show -json tfplan > plan.json
+      - name: Policy check
+        uses: open-policy-agent/conftest-action@v0.1.0 # check the marketplace for the current version
+        with:
+          files: ${{ env.WORKDIR }}/plan.json
+          policy: 23-capstone-enterprise-platform-on-gcp/policy
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tfplan
+          path: ${{ env.WORKDIR }}/tfplan
+
+  apply:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: production # add required reviewers to this environment for a manual gate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.TF_SA }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - name: Init and apply
+        working-directory: ${{ env.WORKDIR }}
+        run: |
+          terraform init -backend-config="bucket=${{ vars.STATE_BUCKET }}" -backend-config="prefix=capstone/platform"
+          terraform apply -input=false -auto-approve -var="project_id=${{ vars.PROJECT_ID }}" -var="web_cidr=${{ vars.WEB_CIDR }}"

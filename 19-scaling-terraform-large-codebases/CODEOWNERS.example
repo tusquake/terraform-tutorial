@@ -1,0 +1,8 @@
+# Copy to .github/CODEOWNERS. The LAST matching line wins.
+# Every stack has an owner team. Changes need their review.
+
+*                                  @example-org/platform-team
+/stacks/foundation/                @example-org/network-team @example-org/platform-team
+/stacks/app/                       @example-org/shop-team
+/modules/                          @example-org/platform-team
+/policy/                           @example-org/security-team

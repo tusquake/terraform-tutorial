@@ -1,0 +1,57 @@
+# Copy blocks from this file into a real .tf file when the Readme tells you to.
+# Everything here is valid HCL, but it is kept out of the way so the folder
+# validates cleanly on its own.
+
+# ---- 1. moved: rename without destroying -------------------------------
+# After renaming resource "random_pet" "name" to "random_pet" "label":
+# moved {
+#   from = random_pet.name
+#   to   = random_pet.label
+# }
+
+# ---- 2. moved: change count/for_each keys ------------------------------
+# moved {
+#   from = local_file.note["a"]
+#   to   = local_file.note["alpha"]
+# }
+
+# ---- 3. removed: forget a resource but keep the real object ------------
+# removed {
+#   from = local_file.note["b"]
+#
+#   lifecycle {
+#     destroy = false
+#   }
+# }
+
+# ---- 4. import: adopt an existing object -------------------------------
+# random_integer is importable with the id "result,min,max".
+# import {
+#   to = random_integer.adopted
+#   id = "42,1,100"
+# }
+#
+# resource "random_integer" "adopted" {
+#   min = 1
+#   max = 100
+# }
+
+# ---- 5. import with for_each (Terraform 1.7+) --------------------------
+# locals {
+#   adopt = {
+#     one = "7,1,100"
+#     two = "9,1,100"
+#   }
+# }
+#
+# import {
+#   for_each = local.adopt
+#   to       = random_integer.many[each.key]
+#   id       = each.value
+# }
+#
+# resource "random_integer" "many" {
+#   for_each = local.adopt
+#   min      = 1
+#   max      = 100
+# }

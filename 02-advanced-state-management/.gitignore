@@ -1,0 +1,7 @@
+# State can hold secrets. Never commit it.
+*.tfstate
+*.tfstate.*
+.terraform/
+crash.log
+out/
+backup-*.json

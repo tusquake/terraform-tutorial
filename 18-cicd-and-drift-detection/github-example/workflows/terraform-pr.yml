@@ -1,0 +1,91 @@
+# Copy to .github/workflows/terraform-pr.yml in your repository.
+# On every pull request: cheap checks first, then a read-only plan shown to reviewers.
+name: terraform-pr
+
+on:
+  pull_request:
+    paths:
+      - "infra/**"
+
+# The built-in token gets only what this workflow needs.
+permissions:
+  contents: read
+  id-token: write       # ask GitHub for an OIDC token (no stored key)
+  pull-requests: write  # post the plan as a comment
+
+# A new push to the same PR cancels the older plan. Safe: plans change nothing.
+concurrency:
+  group: tf-plan-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+
+jobs:
+  checks:
+    name: fmt, validate, test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      # Pin third-party actions to a full commit SHA in real repos. Tags can move.
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false
+      - run: terraform validate
+      - run: terraform test
+
+  plan:
+    name: plan (read-only identity)
+    needs: checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+
+      # Short-lived token for the PLANNER service account. No JSON key anywhere.
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_PLANNER_SA }}
+
+      - run: terraform init
+
+      - name: Plan
+        id: plan
+        run: |
+          set +e
+          terraform plan -no-color -lock-timeout=120s -detailed-exitcode -out=tfplan > plan.txt
+          code=$?
+          echo "exitcode=$code" >> "$GITHUB_OUTPUT"
+          # exit 0 = no changes, 2 = changes, 1 = error
+          if [ "$code" -eq 1 ]; then cat plan.txt; exit 1; fi
+
+      - name: Comment the plan on the pull request
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const plan = fs.readFileSync('infra/plan.txt', 'utf8').slice(-60000);
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: '### Terraform plan\n```\n' + plan + '\n```'
+            });

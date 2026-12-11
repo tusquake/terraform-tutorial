@@ -1,0 +1,19 @@
+# A Terragrunt-style layout, shown for comparison. Terragrunt is a separate tool.
+# Each environment folder holds a tiny file like this, and a root file holds
+# the backend config once.
+#
+# live/prod/app/terragrunt.hcl
+#
+# include "root" {
+#   path = find_in_parent_folders()
+# }
+#
+# terraform {
+#   source = "git::https://example.com/acme/tf-modules.git//app?ref=v1.4.0"
+# }
+#
+# inputs = {
+#   env      = "prod"
+#   replicas = 3
+#   size     = "large"
+# }

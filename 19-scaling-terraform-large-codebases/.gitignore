@@ -1,0 +1,4 @@
+.terraform/
+.lab-state/
+*.tfstate
+*.tfstate.*

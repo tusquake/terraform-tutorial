@@ -1,8 +1,0 @@
-# Copy this file to backend.tf, then replace the bucket name.
-# Backend blocks cannot use variables, so the name is written out.
-terraform {
-  backend "gcs" {
-    bucket = "YOUR-PROJECT-ID-tfstate"
-    prefix = "tutorial/14-remote-state"
-  }
-}
